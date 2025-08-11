@@ -5,8 +5,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UserSecretsId>5a486a16-fefa-4602-8107-4195eeeaf1e9</UserSecretsId>
-    <MicrosoftExtensionsAIVersion>9.9.0-ericstj11</MicrosoftExtensionsAIVersion>
-    <NoWarn>$(NoWarn);MEAI001</NoWarn>
+    <MicrosoftExtensionsAIVersion>9.8.0-ericstj15</MicrosoftExtensionsAIVersion>
+    <NoWarn>$(NoWarn);MEAI001;OPENAI001</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -23,6 +23,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\textToImage.ServiceDefaults\textToImage.ServiceDefaults.csproj" />
+    <ProjectReference Include="C:\src\dotnet\extensions\src\Libraries\Microsoft.Extensions.AI.OpenAI\Microsoft.Extensions.AI.OpenAI.csproj"/>
   </ItemGroup>
 
   <ItemGroup>

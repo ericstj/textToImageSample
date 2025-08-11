@@ -47,7 +47,14 @@
         Don't refer to the presence of citations; just emit these tags right at the end, with no surrounding text.
         ";
 
-    private readonly ChatOptions chatOptions = new();
+    private readonly ChatOptions chatOptions = new()
+        {
+            // RawRepresentationFactory = _ => new OpenAI.Responses.ResponseCreationOptions()
+            // {
+            //     StoredOutputEnabled = true,
+            // }
+        };
+
     private readonly List<ChatMessage> messages = new();
     private CancellationTokenSource? currentResponseCancellation;
     private ChatMessage? currentResponseMessage;
@@ -63,7 +70,11 @@
             AIFunctionFactory.Create(SearchAsync),
             new ImageGenerationTool(new ImageOptions()
             {
-                ModelId = "gpt-image-01"                
+                ModelId = "gpt-image-01",
+                // RawRepresentationFactory = _ => new Dictionary<string, object>()
+                // {
+                //     ["partial_images"] = 2
+                // }
             })
         // AIFunctionFactory.Create(GenerateImagesAsync),
         // AIFunctionFactory.Create(EditImageAsync)
@@ -80,29 +91,35 @@
         chatSuggestions?.Clear();
         await chatInput!.FocusAsync();
 
-        var response = await ChatClient.GetResponseAsync([.. messages], chatOptions, CancellationToken.None);
+        var chatMessages = chatOptions.ConversationId is null
+            ? messages
+            : [userMessage];
+
+        var response = await ChatClient.GetResponseAsync(chatMessages, chatOptions);
+
+        chatOptions.ConversationId = response.ConversationId;
         await CacheImages(response);
         messages.AddMessages(response);
-#if false
-    // Stream and display a new response from the IChatClient
-    var responseText = new TextContent("");
-    currentResponseMessage = new ChatMessage(ChatRole.Assistant, [responseText]);
-    currentResponseCancellation = new();
+        // chatSuggestions?.Update(messages);
 
-    responseText.Text += response.Text;
-    ChatMessageItem.NotifyChanged(currentResponseMessage);
-    await foreach (var update in ChatClient.GetStreamingResponseAsync([.. messages], chatOptions, currentResponseCancellation.Token))
-    {
-    messages.AddMessages(update, filter: c => c is not TextContent);
-    responseText.Text += update.Text;
-    ChatMessageItem.NotifyChanged(currentResponseMessage);
-    }
+        #if streaming
+        // Stream and display a new response from the IChatClient
+        var responseText = new TextContent("");
+        currentResponseMessage = new ChatMessage(ChatRole.Assistant, [responseText]);
+        currentResponseCancellation = new();
 
-    // Store the final response in the conversation, and begin getting suggestions
-    messages.Add(currentResponseMessage!);
-    currentResponseMessage = null;
-    #endif
+        await foreach (var update in ChatClient.GetStreamingResponseAsync([.. messages], chatOptions, currentResponseCancellation.Token))
+        {
+            messages.AddMessages(update, filter: c => c is TextContent);
+            responseText.Text += update.Text;
+            ChatMessageItem.NotifyChanged(currentResponseMessage);
+        }
+
+        // Store the final response in the conversation, and begin getting suggestions
+        messages.Add(currentResponseMessage!);
+        currentResponseMessage = null;
         chatSuggestions?.Update(messages);
+        #endif
     }
 
     private void CancelAnyCurrentResponse()
