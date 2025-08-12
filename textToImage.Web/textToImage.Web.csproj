@@ -12,6 +12,8 @@
   <ItemGroup>
     <PackageReference Include="Aspire.Azure.AI.OpenAI" Version="9.3.0-preview.1.25265.20" />
     <PackageReference Include="Azure.AI.OpenAI" Version="2.3.0-alpha.20250805.1" />
+    <PackageReference Include="Google_GenerativeAI" Version="3.0.0" />
+    <PackageReference Include="Google_GenerativeAI.Microsoft" Version="3.0.0" />
     <PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="$(MicrosoftExtensionsAIVersion)" />
     <PackageReference Include="Microsoft.Extensions.AI" Version="$(MicrosoftExtensionsAIVersion)" />
     <PackageReference Include="Microsoft.SemanticKernel.Core" Version="1.53.0" />

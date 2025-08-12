@@ -19,11 +19,18 @@ openai.AddChatClient("gpt-4o-mini")
         c.EnableSensitiveData = builder.Environment.IsDevelopment());
 openai.AddEmbeddingGenerator("text-embedding-3-small");
 
-openai.AddImageGenerator("gpt-image-1");
+//openai.AddImageGenerator("gpt-image-1");
 //builder.AddStabilityAIImageGenerator("StabilityAI", options =>
 //{
 //    options.Model = "ultra";
 //});
+
+builder.AddGeminiImageGenerator("Gemini", options =>
+{
+    // options.Model = "gemini-2.0-flash-preview-image-generation";
+    options.Model = "imagen-4.0-ultra-generate-preview-06-06";
+    // options.Model = "imagen-3.0-generate-002";
+});
 
 builder.AddAzureSearchClient("azureAISearch");
 builder.Services.AddAzureAISearchCollection<IngestedChunk>("data-texttoimage-chunks");
