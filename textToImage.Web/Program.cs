@@ -19,11 +19,11 @@ openai.AddChatClient("gpt-4o-mini")
         c.EnableSensitiveData = builder.Environment.IsDevelopment());
 openai.AddEmbeddingGenerator("text-embedding-3-small");
 
-// openai.AddTextToImageClient("gpt-image-1");
-builder.AddStabilityAITextToImageClient("StabilityAI", options =>
-{
-    options.Model = "ultra";
-});
+openai.AddImageGenerator("gpt-image-1");
+//builder.AddStabilityAIImageGenerator("StabilityAI", options =>
+//{
+//    options.Model = "ultra";
+//});
 
 builder.AddAzureSearchClient("azureAISearch");
 builder.Services.AddAzureAISearchCollection<IngestedChunk>("data-texttoimage-chunks");

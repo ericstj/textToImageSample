@@ -6,9 +6,19 @@ using System.Net.Http.Headers;
 
 namespace Microsoft.Extensions.AI;
 
-/// <summary>Represents an <see cref="ITextToImageClient"/> for Stability AI.</summary>
-internal sealed class StabilityAITextToImageClient : ITextToImageClient
+/// <summary>Represents an <see cref="IImageGenerator"/> for Stability AI.</summary>
+internal sealed class StabilityAIImageGenerator : IImageGenerator
 {
+    private static readonly Dictionary<string, string> _mimeTypeToExtension = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["image/png"] = ".png",
+        ["image/jpeg"] = ".jpg",
+        ["image/webp"] = ".webp",
+        ["image/gif"] = ".gif",
+        ["image/bmp"] = ".bmp",
+        ["image/tiff"] = ".tiff",
+    };
+
     /// <summary>The default Stability AI API endpoint.</summary>
     public static readonly Uri DefaultBaseEndpoint = new Uri("https://api.stability.ai/v2beta/stable-image/generate/");
 
@@ -18,7 +28,7 @@ internal sealed class StabilityAITextToImageClient : ITextToImageClient
     public static string DefaultModel => "sd3-large";
 
     /// <summary>Metadata about the client.</summary>
-    private readonly TextToImageClientMetadata _metadata;
+    private readonly ImageGeneratorMetadata _metadata;
 
     /// <summary>The underlying <see cref="HttpClient" />.</summary>
     private readonly HttpClient _httpClient;
@@ -32,14 +42,14 @@ internal sealed class StabilityAITextToImageClient : ITextToImageClient
     /// <summary>Whether this instance owns the HttpClient and should dispose it.</summary>
     private readonly bool _disposeHttpClient;
 
-    /// <summary>Initializes a new instance of the <see cref="StabilityAITextToImageClient"/> class.</summary>
+    /// <summary>Initializes a new instance of the <see cref="StabilityAIImageGenerator"/> class.</summary>
     /// <param name="httpClient">The HTTP client to use for requests.</param>
     /// <param name="apiKey">The API key for authentication.</param>
     /// <param name="model">The model to use for image generation. Defaults to "sd3-large".</param>
     /// <param name="endpoint">The API endpoint. Defaults to the standard Stability AI endpoint.</param>
     /// <param name="disposeHttpClient">Whether to dispose the HttpClient when this instance is disposed.</param>
     /// <exception cref="ArgumentNullException"><paramref name="httpClient"/> or <paramref name="apiKey"/> is <see langword="null"/>.</exception>
-    public StabilityAITextToImageClient(
+    public StabilityAIImageGenerator(
         HttpClient httpClient, 
         string apiKey, 
         string? model = null, 
@@ -56,74 +66,52 @@ internal sealed class StabilityAITextToImageClient : ITextToImageClient
     }
 
     /// <inheritdoc />
-    public async Task<TextToImageResponse> GenerateImagesAsync(string prompt, TextToImageOptions? options = null, CancellationToken cancellationToken = default)
+    public async Task<ImageGenerationResponse> GenerateAsync(ImageGenerationRequest request, ImageGenerationOptions? options = null, CancellationToken cancellationToken = default)
     {
-        _ = Throw.IfNull(prompt);
+        _ = Throw.IfNull(request.Prompt);
 
-        var properties = CreateRequestProperties(prompt, options);
+        var properties = CreateRequestProperties(request.Prompt, options);
+        MultipartFormDataContent content;
 
-        var content = CreateRequestContent(properties);
-
-        return await SendRequestAsync(content, cancellationToken);
-    }
-
-    /// <inheritdoc />
-    public async Task<TextToImageResponse> EditImagesAsync(
-        IEnumerable<AIContent> originalImages, string prompt, TextToImageOptions? options = null, CancellationToken cancellationToken = default)
-    {
-        _ = Throw.IfNull(originalImages);
-        _ = Throw.IfNull(prompt);
-
-        var properties = CreateRequestProperties(prompt, options);
-
-        // we can use the image as a starting point for the generation and set strength to 0.85
-        if (!properties.ContainsKey("strength"))
+        if (request?.OriginalImages?.OfType<DataContent>().FirstOrDefault() is DataContent dataContent)
         {
-            properties["strength"] = "0.85"; // Default strength for image editing
-        }
-        properties["mode"] = "image-to-image";
-
-        var content = CreateRequestContent(properties);
-
-        ByteArrayContent? imageContent = null;
-        foreach (AIContent originalImage in originalImages)
-        {
-            if (imageContent is not null)
+            // we can use the image as a starting point for the generation and set strength to 0.85
+            if (!properties.ContainsKey("strength"))
             {
-                // We only support a single image for editing.
-                Throw.ArgumentException(
-                    "Only a single image can be provided for editing.",
-                    nameof(originalImages));
+                properties["strength"] = "0.5"; // Default strength for image editing
             }
+            properties["mode"] = "image-to-image";
 
-            if (originalImage is DataContent dataContent)
+            content = CreateRequestContent(properties);
+
+            ByteArrayContent? imageContent = null;            
+            imageContent = new ByteArrayContent(dataContent.Data.ToArray());
+            imageContent.Headers.ContentType = MediaTypeHeaderValue.Parse(dataContent.MediaType);
+            string fileName = dataContent.Name;
+
+            if (fileName is null)
             {
-                
-                imageContent = new ByteArrayContent(dataContent.Data.ToArray());
-                imageContent.Headers.ContentType = MediaTypeHeaderValue.Parse(dataContent.MediaType);
-                string name = dataContent.Name ?? dataContent.MediaType switch
+                // If no file name is provided, use the default based on the content type.
+                if (dataContent.MediaType is not null && _mimeTypeToExtension.TryGetValue(dataContent.MediaType, out var extension))
                 {
-                    "image/png" => "image.png",
-                    "image/jpeg" => "image.jpg",
-                    "image/webp" => "image.webp",
-                    _ => "image"
-                };
-                content.Add(imageContent, "\"image\"", $"\"{name}\"");
+                    fileName = $"image{extension}";
+                }
+                else
+                {
+                    fileName = "image.png"; // Default to PNG if no content type is available.
+                }
             }
-            else
-            {
-                // We might be able to handle UriContent by downloading the image, but need to plumb an HttpClient for that.
-                // For now, we only support DataContent for image editing as OpenAI's API expects image data in a stream.
-                Throw.ArgumentException(
-                    "The original image must be a DataContent instance containing image data.",
-                    nameof(originalImages));
-            }
+            content.Add(imageContent, "\"image\"", $"\"{fileName}\"");
+        }
+        else
+        {
+            content = CreateRequestContent(properties);
         }
 
         return await SendRequestAsync(content, cancellationToken);
     }
 
-    private async Task<TextToImageResponse> SendRequestAsync(MultipartFormDataContent content, CancellationToken cancellationToken)
+    private async Task<ImageGenerationResponse> SendRequestAsync(MultipartFormDataContent content, CancellationToken cancellationToken)
     {
         using var httpRequest = new HttpRequestMessage(HttpMethod.Post, _metadata.ProviderUri)
         {
@@ -146,14 +134,14 @@ internal sealed class StabilityAITextToImageClient : ITextToImageClient
 
         var dataContent = new DataContent(responseBytes, contentType);
 
-        return new TextToImageResponse([dataContent]);    
+        return new ImageGenerationResponse([dataContent]);    
     }
 
     /// <inheritdoc />
     public object? GetService(Type serviceType, object? serviceKey = null) =>
         serviceType is null ? throw new ArgumentNullException(nameof(serviceType)) :
         serviceKey is not null ? null :
-        serviceType == typeof(TextToImageClientMetadata) ? _metadata :
+        serviceType == typeof(ImageGeneratorMetadata) ? _metadata :
         serviceType == typeof(HttpClient) ? _httpClient :
         serviceType.IsInstanceOfType(this) ? this :
         null;
@@ -168,7 +156,7 @@ internal sealed class StabilityAITextToImageClient : ITextToImageClient
     }
 
     /// <summary>Creates a generation request from the prompt and options.</summary>
-    private Dictionary<string, string?> CreateRequestProperties(string prompt, TextToImageOptions? options)
+    private Dictionary<string, string?> CreateRequestProperties(string prompt, ImageGenerationOptions? options)
     {
         Dictionary<string, string?> properties = options?.RawRepresentationFactory?.Invoke(this) as Dictionary<string, string?> ?? new();
 
@@ -188,11 +176,6 @@ internal sealed class StabilityAITextToImageClient : ITextToImageClient
                 "image/webp" => "webp",
                 _ => null
             };
-        }
-
-        if (!properties.ContainsKey("style_preset") && !string.IsNullOrEmpty(options?.Style))
-        {
-            properties["style_preset"] = options.Style;
         }
 
         return properties;

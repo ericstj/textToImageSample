@@ -45,7 +45,7 @@ public class ImagesController : ControllerBase
     }
 
     [HttpPost]
-    public async Task<IActionResult> CacheImage([FromBody] CacheImageRequest request)
+    public async Task<IActionResult> CacheImage([FromBody] CacheImageGenerationRequest request)
     {
         try
         {
@@ -83,7 +83,7 @@ public class ImagesController : ControllerBase
         }
     }
 
-    public record CacheImageRequest
+    public record CacheImageGenerationRequest
     {
         public required string Base64Data { get; init; }
         public required string ContentType { get; init; }
